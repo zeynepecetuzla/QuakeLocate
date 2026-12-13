@@ -1,4 +1,4 @@
-Sen de #include <SPI.h>
+#include <SPI.h>
 #include <LoRa.h>
 #include <LiquidCrystal.h>
 
@@ -199,6 +199,11 @@ void checkLoRaMessage() {
   receivedMessage.trim();
 
   if (receivedMessage.length() == 0) {
+    return;
+  }
+  // AP <-> node arasındaki mesajlar pager'ı ilgilendirmiyor
+  // (ALERT,AP,... ve RECV,NODE1,... hafızayı doldurmasın)
+  if (receivedMessage.startsWith("ALERT,") || receivedMessage.startsWith("RECV,")) {
     return;
   }
 
@@ -436,12 +441,13 @@ void loop() {
   ) {
     stopMotor();
   }
-}void setup() {
-  // put your setup code here, to run once:
-
 }
+// void setup() {
+//   // put your setup code here, to run once:
 
-void loop() {
-  // put your main code here, to run repeatedly:
+// }
 
-}
+// void loop() {
+//   // put your main code here, to run repeatedly:
+
+// }
