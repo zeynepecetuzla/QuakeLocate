@@ -1,4 +1,4 @@
-# 🌍 QuakeLocate
+# <img width="1774" height="887" alt="image" src="https://github.com/user-attachments/assets/336f7fa4-9247-4633-b55e-f09633c0fbaa" /> QuakeLocate 
 
 ### 📡 Stay connected when everything else goes offline.
 
