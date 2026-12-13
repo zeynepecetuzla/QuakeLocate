@@ -19,6 +19,8 @@ const unsigned long SEND_INTERVAL = 10000;
 
 unsigned long lastSendTime = 0;
 unsigned long messageNumber = 1;
+// Last alert number handled (a repeated ALERT is forwarded to the pager only once)
+unsigned long lastAlertSeq = 0;
 
 void sendLoRaMessage(String message) {
   LoRa.beginPacket();
@@ -82,15 +84,16 @@ void setup() {
 
   Serial.println("Node hazir.");
 
-  String firstMessage =
-    NODE_ID + " DEPREM #" + String(messageNumber);
+ // String firstMessage =
+ // NODE_ID + " DEPREM #" + String(messageNumber);
 
-  sendLoRaMessage(firstMessage);
+ // sendLoRaMessage(firstMessage);
 
-  messageNumber++;
-  lastSendTime = millis();
-}
+ // messageNumber++;
+// lastSendTime = millis();
+ }
 
+/* Old test loop: sent DEPREM automatically every 10 seconds
 void loop() {
   if (millis() - lastSendTime >= SEND_INTERVAL) {
     lastSendTime = millis();
@@ -103,3 +106,31 @@ void loop() {
     messageNumber++;
   }
 }
+  */
+
+void loop() {
+  int packetSize = LoRa.parsePacket();
+  if (packetSize == 0) return;
+
+  String msg = "";
+  while (LoRa.available()) msg += (char)LoRa.read();
+  msg.trim();
+
+  Serial.print("Gelen mesaj: ");
+  Serial.println(msg);
+
+  // Alert from the access point: ALERT,AP,<seq>,<peak>
+  if (msg.startsWith("ALERT,AP,")) {
+    unsigned long seq = msg.substring(9, msg.indexOf(',', 9)).toInt();
+
+    // Tell the AP "received" (the AP keeps resending until it gets this)
+    sendLoRaMessage("RECV," + NODE_ID + "," + String(seq));
+
+    // Forward to the pager (each alert only once)
+    if (seq != lastAlertSeq) {
+      lastAlertSeq = seq;
+      sendLoRaMessage(NODE_ID + " DEPREM #" + String(seq));
+    }
+  }
+}
+
