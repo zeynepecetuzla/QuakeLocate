@@ -1,0 +1,11 @@
+.DS_Store
+Thumbs.db
+__MACOSX/
+*.tmp
+*.swp
+.env
+.env.*
+__pycache__/
+*.pyc
+build/
+.pio/
