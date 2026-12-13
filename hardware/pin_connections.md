@@ -40,3 +40,19 @@ The ultrasonic sensor has not yet been integrated.
 
 GPIO assignments and the required voltage-level interface
 will be determined during implementation.
+
+## Floor Node - ESP32 and LoRa Ra-02
+
+| Ra-02 Pin | ESP32 Pin |
+|---|---|
+| VCC | 3.3V |
+| GND | GND |
+| SCK | GPIO18 |
+| MISO | GPIO19 |
+| MOSI | GPIO23 |
+| NSS | GPIO5 |
+| RST | GPIO14 |
+| DIO0 | GPIO27 |
+
+The current node firmware transmits a numbered test message
+every 10 seconds. HC-SR04 integration remains future work.
