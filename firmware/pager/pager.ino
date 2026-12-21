@@ -86,6 +86,18 @@ unsigned long motorStartTime = 0;
 const unsigned long maximumMotorTime = 10000;
 
 // ==================================================
+// DURUM (STATUS) GONDERME
+// ==================================================
+
+const String PAGER_ID = "P1";
+unsigned long alertSeq = 0;          // son deprem uyarisinin numarasi
+bool statusPending = false;          // STATUS gonderildi, ACK bekleniyor
+int statusCount = 0;
+unsigned long lastStatusSend = 0;
+const unsigned long STATUS_INTERVAL = 2000;
+const int MAX_STATUS = 10;
+
+// ==================================================
 // LCD SATIRINA YAZI YAZDIRMA
 // ==================================================
 
@@ -201,10 +213,36 @@ void checkLoRaMessage() {
   if (receivedMessage.length() == 0) {
     return;
   }
-  // AP <-> node arasındaki mesajlar pager'ı ilgilendirmiyor
-  // (ALERT,AP,... ve RECV,NODE1,... hafızayı doldurmasın)
-  if (receivedMessage.startsWith("ALERT,") || receivedMessage.startsWith("RECV,")) {
+
+  // AP'den (veya node uzerinden) gelen onay: ACK,P1,<seq>[,NODE1]
+  if (receivedMessage.startsWith("ACK," + PAGER_ID + ",")) {
+    unsigned long seq = receivedMessage.substring(5 + PAGER_ID.length()).toInt();
+    if (statusPending && seq == alertSeq) {
+      statusPending = false;
+      printLCDLine(0, "Durum iletildi");
+      printLCDLine(1, "Yardim bekleyin");
+      Serial.println("ACK alindi, durum AP'ye ulasti.");
+    }
     return;
+  }
+
+  // AP <-> node arasındaki mesajlar pager'ı ilgilendirmiyor
+  // (ALERT, RECV, STATUS ve baska pager'larin ACK'leri hafızayı doldurmasın)
+  // if (receivedMessage.startsWith("ALERT,") || receivedMessage.startsWith("RECV,")) {
+  if (receivedMessage.startsWith("ALERT,") || receivedMessage.startsWith("RECV,") ||
+      receivedMessage.startsWith("STATUS,") || receivedMessage.startsWith("ACK,")) {
+    return;
+  }
+
+  // Node ayni uyariyi birkac kez gonderir: tekrarlari atla
+  int hashPos = receivedMessage.indexOf('#');
+  if (receivedMessage.indexOf("DEPREM") >= 0 && hashPos >= 0) {
+    unsigned long seq = receivedMessage.substring(hashPos + 1).toInt();
+    if (seq == alertSeq) {
+      Serial.println("(ayni uyari tekrar geldi, yok sayildi)");
+      return;
+    }
+    alertSeq = seq;
   }
 
   Serial.println("--------------------------");
@@ -311,10 +349,44 @@ void checkButtons() {
 
     Serial.println("Deprem uyarisi onaylandi.");
 
+    // Bir deprem uyarisi alindiysa durumu AP'ye gondermeye basla
+    if (alertSeq != 0) {
+      statusPending = true;
+      statusCount = 0;
+      lastStatusSend = 0;   // ilk gonderim hemen
+    }
+
     delay(1000);
 
     displayCurrentMessage();
   }
+}
+
+// ==================================================
+// DURUMU (STATUS) GONDER - ACK gelene kadar tekrar eder
+// ==================================================
+
+void handleStatusSend() {
+  if (!statusPending) return;
+  if (millis() - lastStatusSend < STATUS_INTERVAL) return;
+
+  if (statusCount >= MAX_STATUS) {
+    statusPending = false;
+    printLCDLine(0, "Iletilemedi");
+    Serial.println("ACK gelmedi!");
+    return;
+  }
+
+  statusCount++;
+  lastStatusSend = millis();
+
+  String msg = "STATUS," + PAGER_ID + "," + String(alertSeq) + ",OK";
+
+  LoRa.beginPacket();
+  LoRa.print(msg);
+  LoRa.endPacket();
+
+  Serial.println("Gonderildi: " + msg);
 }
 
 // ==================================================
@@ -429,6 +501,9 @@ void loop() {
   // Butonları kontrol et
   checkButtons();
 
+  // Onaylanan durumu AP'ye gonder (ACK gelene kadar)
+  handleStatusSend();
+
   /*
     Kullanıcı onaylamazsa motor 10 saniye sonra durur.
     Deprem LED'i ise onay butonuna basılıncaya kadar
@@ -442,12 +517,3 @@ void loop() {
     stopMotor();
   }
 }
-// void setup() {
-//   // put your setup code here, to run once:
-
-// }
-
-// void loop() {
-//   // put your main code here, to run repeatedly:
-
-// }
