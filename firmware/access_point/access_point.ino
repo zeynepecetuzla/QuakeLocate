@@ -1,16 +1,25 @@
 /*
- * ACCESS POINT -> PAGER   (ESP32 + Ra-02 + MPU6050)
+ * ACCESS POINT -> NODE -> PAGER   (ESP32 + Ra-02 + MPU6050)
  *
  * Tasks:
  *   1) Detect shaking with the IMU
- *   2) Send ALERT to the pager; resend every 2 s until the pager replies RECV
- *   3) Receive STATUS when the person presses the pager button, reply with ACK
+ *   2) Send ALERT; resend every 2 s until a node replies RECV
+ *   3) Receive STATUS (relayed by the node) when the person presses the pager button, reply with ACK
  *
  * Protocol (plain text, comma-separated):
+ *   AP    -> all   : ALERT,AP,<seq>,<peak_mg>
+ *   node  -> AP    : RECV,<nodeId>,<seq>               (sent automatically on ALERT)
+ *   node  -> pager : <nodeId> DEPREM #<seq>            (node forwards the alert, repeats up to 5 times)
+ *   pager -> node  : STATUS,<pagerId>,<seq>,OK         (sent when the button is pressed)
+ *   node  -> AP    : STATUS,<pagerId>,<seq>,OK,<nodeId> (node relays STATUS)
+ *   AP    -> node  : ACK,<pagerId>,<seq>               (STATUS received)
+ *   node  -> pager : ACK,<pagerId>,<seq>,<nodeId>      (node relays ACK)
+ *
+ *   (old protocol: AP -> pager directly)
  *   AP    -> pager : ALERT,AP,<seq>,<peak_mg>
- *   pager -> AP    : RECV,<pagerId>,<seq>          (sent automatically on ALERT)
- *   pager -> AP    : STATUS,<pagerId>,<seq>,OK     (sent when the button is pressed)
- *   AP    -> pager : ACK,<pagerId>,<seq>           (STATUS received)
+ *   pager -> AP    : RECV,<pagerId>,<seq>
+ *   pager -> AP    : STATUS,<pagerId>,<seq>,OK
+ *   AP    -> pager : ACK,<pagerId>,<seq>
  *
  * Library: "LoRa" by Sandeep Mistry
  *
@@ -47,6 +56,10 @@ const uint16_t WARMUP       = 1000;         // 10 s learning period at start-up
 const uint32_t RESEND_MS  = 2000;           // resend ALERT if no RECV arrives
 const int      MAX_SENDS  = 10;             // try for at most ~20 s
 
+// Test: assume the pager cannot reach the AP directly
+// (STATUS is accepted only when relayed by a node)
+const bool ONLY_VIA_NODE = true;
+
 // ---------- State ----------
 float gX, gY, gZ;
 float sta = 0, lta = 0.001f, peakG = 0;
@@ -55,7 +68,7 @@ uint32_t lastSample = 0, lastAlert = 0;
 
 unsigned long seqNo = 0;
 int alertPeakMg = 0;
-bool waitingRecv = false;      // has the pager received the ALERT?
+bool waitingRecv = false;      // has a node received the ALERT?
 int sendCount = 0;
 uint32_t lastSend = 0, alertStart = 0;
 
@@ -113,7 +126,8 @@ void handleResend() {
   if (millis() - lastSend < RESEND_MS) return;
   if (sendCount >= MAX_SENDS) {
     waitingRecv = false;
-    Serial.println("!!! No reply from pager (RECV not received)");
+    // Serial.println("!!! No reply from pager (RECV not received)");
+    Serial.println("!!! No reply from node (RECV not received)");
     return;
   }
   sendAlertPacket();
@@ -134,6 +148,7 @@ void handleLoRa() {
   float snr = LoRa.packetSnr();
 
   char id[8], state[8];
+  char via[8] = "";              // node that relayed the STATUS (empty = direct)
   unsigned long seq;
 
   if (sscanf(buf, "RECV,%7[^,],%lu", id, &seq) == 2) {
@@ -142,13 +157,23 @@ void handleLoRa() {
       Serial.printf("<<< %s received the ALERT  (%lu ms)  RSSI=%d dBm SNR=%.1f\n",
                     id, (unsigned long)(millis() - alertStart), rssi, snr);
     }
-  } else if (sscanf(buf, "STATUS,%7[^,],%lu,%7s", id, &seq, state) == 3) {
+  // } else if (sscanf(buf, "STATUS,%7[^,],%lu,%7s", id, &seq, state) == 3) {
+  } else if (sscanf(buf, "STATUS,%7[^,],%lu,%7[^,],%7s", id, &seq, state, via) >= 3) {
+    if (ONLY_VIA_NODE && via[0] == 0) {
+      Serial.printf("  (direct STATUS from %s ignored - test mode)\n", id);
+      return;
+    }
     char ack[24];
     snprintf(ack, sizeof(ack), "ACK,%s,%lu", id, seq);
     sendText(ack);                           // ACK every STATUS (the first ACK may have been lost)
     waitingRecv = false;                     // if STATUS arrived, the ALERT was delivered too
-    Serial.printf("<<< %s STATUS: %s  (%lu ms)  RSSI=%d dBm  -> ACK sent\n",
-                  id, state, (unsigned long)(millis() - alertStart), rssi);
+    // Serial.printf("<<< %s STATUS: %s  (%lu ms)  RSSI=%d dBm  -> ACK sent\n",
+    //               id, state, (unsigned long)(millis() - alertStart), rssi);
+    Serial.printf("<<< %s STATUS: %s  via %s  (%lu ms)  RSSI=%d dBm  -> ACK sent\n",
+                  id, state, via[0] ? via : "direct",
+                  (unsigned long)(millis() - alertStart), rssi);
+  } else if (strncmp(buf, "ACK,", 4) == 0 || strstr(buf, "DEPREM") != NULL) {
+    // node's relays to the pager (ACK / DEPREM) - not for the AP, ignore quietly
   } else {
     Serial.printf("  Unknown packet: \"%s\" RSSI=%d\n", buf, rssi);
   }
