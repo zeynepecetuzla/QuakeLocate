@@ -21,6 +21,13 @@ unsigned long lastSendTime = 0;
 unsigned long messageNumber = 1;
 // Last alert number handled (a repeated ALERT is forwarded to the pager only once)
 unsigned long lastAlertSeq = 0;
+// Pager'a uyariyi tekrar gonderme
+unsigned long forwardSeq = 0;        // pager'a iletilen son uyari
+bool pagerConfirmed = true;          // pager STATUS gonderdi mi?
+int forwardCount = 0;
+unsigned long lastForward = 0;
+const unsigned long FORWARD_INTERVAL = 3000;
+const int MAX_FORWARDS = 5;
 
 void sendLoRaMessage(String message) {
   LoRa.beginPacket();
@@ -35,6 +42,26 @@ void sendLoRaMessage(String message) {
     Serial.println("Mesaj gonderilemedi!");
   }
 }
+
+int countCommas(const String &s) {
+  int c = 0;
+  for (unsigned int i = 0; i < s.length(); i++) if (s[i] == ',') c++;
+  return c;
+}
+
+void handleForward() {
+  if (pagerConfirmed || forwardSeq == 0) return;
+  if (millis() - lastForward < FORWARD_INTERVAL) return;
+  if (forwardCount >= MAX_FORWARDS) {
+    pagerConfirmed = true;
+    Serial.println("Pager cevap vermedi!");
+    return;
+  }
+  forwardCount++;
+  lastForward = millis();
+  sendLoRaMessage(NODE_ID + " DEPREM #" + String(forwardSeq));
+}
+
 
 void initializeLoRa() {
   Serial.println("LoRa baslatiliyor...");
@@ -109,6 +136,7 @@ void loop() {
   */
 
 void loop() {
+  handleForward();
   int packetSize = LoRa.parsePacket();
   if (packetSize == 0) return;
 
@@ -127,10 +155,23 @@ void loop() {
     sendLoRaMessage("RECV," + NODE_ID + "," + String(seq));
 
     // Forward to the pager (each alert only once)
-    if (seq != lastAlertSeq) {
+      if (seq != lastAlertSeq) {
       lastAlertSeq = seq;
-      sendLoRaMessage(NODE_ID + " DEPREM #" + String(seq));
+      // sendLoRaMessage(NODE_ID + " DEPREM #" + String(seq));
+      forwardSeq = seq;
+      pagerConfirmed = false;
+      forwardCount = 0;
+      lastForward = 0;   // ilk gonderim hemen
     }
+      // Pager -> AP : STATUS,P1,<seq>,OK  (3 virgul = pager'dan direkt gelen)
+  else if (msg.startsWith("STATUS,") && countCommas(msg) == 3) {
+    pagerConfirmed = true;
+    sendLoRaMessage(msg + "," + NODE_ID);
+  }
+  // AP -> Pager : ACK,P1,<seq>  (2 virgul = AP'den direkt gelen)
+  else if (msg.startsWith("ACK,") && countCommas(msg) == 2) {
+    sendLoRaMessage(msg + "," + NODE_ID);
+  }
   }
 }
 
