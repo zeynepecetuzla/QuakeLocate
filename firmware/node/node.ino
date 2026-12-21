@@ -163,6 +163,7 @@ void loop() {
       forwardCount = 0;
       lastForward = 0;   // ilk gonderim hemen
     }
+  }
       // Pager -> AP : STATUS,P1,<seq>,OK  (3 virgul = pager'dan direkt gelen)
   else if (msg.startsWith("STATUS,") && countCommas(msg) == 3) {
     pagerConfirmed = true;
@@ -171,7 +172,6 @@ void loop() {
   // AP -> Pager : ACK,P1,<seq>  (2 virgul = AP'den direkt gelen)
   else if (msg.startsWith("ACK,") && countCommas(msg) == 2) {
     sendLoRaMessage(msg + "," + NODE_ID);
-  }
   }
 }
 
