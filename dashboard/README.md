@@ -80,6 +80,45 @@ Device acknowledgement does not establish occupant safety.
 Authentication and encryption are required before
 deployment outside a controlled local test environment.
 
+## V8 – Live Hardware Integration
+
+Dashboard V8 supports real sensor telemetry from the ESP32 Access Point through a Python Serial–MQTT bridge.
+
+### Setup
+
+1. Connect the ESP32 Access Point via USB.
+2. Install the required Python libraries:
+
+   `python -m pip install pyserial paho-mqtt`
+
+3. Start the Mosquitto MQTT broker.
+4. Close Arduino Serial Monitor.
+5. Run `python serial_mqtt_bridge.py`.
+6. Open `QuakeLocate_Dashboard_v8_updated.html`.
+7. Select Live MQTT and connect to `ws://127.0.0.1:9001`.
+
+The default serial configuration is COM5 at 115200 baud. The COM port may need to be adjusted on other computers.
+
+### Verified Features
+
+- Real ESP32 sensor telemetry
+- Serial-to-MQTT data transmission
+- Live seismic visualization
+- AP alarm and reported alarm peak
+- Telemetry freshness monitoring
+- Node acknowledgment timeout indication
+
+### Current Limitations
+
+- The original AP firmware is retained.
+- Telemetry temporarily pauses while the AP waits for a node acknowledgment.
+- Sensor calibration and false-alarm rejection require further validation.
+- Physical Node and Pager integration tests are pending.
+- Automatic failover and alternative communication routes have not been verified.
+- The prototype is not a certified earthquake detection or life-safety system.
+
+Dashboard V7 is retained as the previous version. Dashboard V8 supports both simulation and live hardware input.
+
 ## Developer
 
 Zeynep Ece Tuzla
