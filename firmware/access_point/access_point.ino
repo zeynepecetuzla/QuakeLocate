@@ -172,8 +172,12 @@ void handleLoRa() {
     Serial.printf("<<< %s STATUS: %s  via %s  (%lu ms)  RSSI=%d dBm  -> ACK sent\n",
                   id, state, via[0] ? via : "direct",
                   (unsigned long)(millis() - alertStart), rssi);
-  } else if (strncmp(buf, "ACK,", 4) == 0 || strstr(buf, "DEPREM") != NULL) {
+   } else if (strncmp(buf, "ACK,", 4) == 0 || strstr(buf, "DEPREM") != NULL) {
     // node's relays to the pager (ACK / DEPREM) - not for the AP, ignore quietly
+  } else if (strncmp(buf, "MOVE,", 5) == 0 || strncmp(buf, "BACK,", 5) == 0) {
+    Serial.printf("<<< NODE POSITION: %s  RSSI=%d dBm\n", buf, rssi);
+  } else if (strncmp(buf, "PING,", 5) == 0) {
+    Serial.printf("  PING %s RSSI=%d SNR=%.1f\n", buf + 5, rssi, snr);
   } else {
     Serial.printf("  Unknown packet: \"%s\" RSSI=%d\n", buf, rssi);
   }
@@ -252,6 +256,9 @@ void loop() {
     if (over == 0) peakG = 0;
   }
 
+    // bekleme suresinde sarsinti sayaci birikmesin
+  if (lastAlert != 0 && millis() - lastAlert <= COOLDOWN_MS) over = 0;
+  
   // first alert is allowed immediately; later alerts need a 30 s cooldown
   if (over >= HOLD_SAMPLES && (lastAlert == 0 || millis() - lastAlert > COOLDOWN_MS)) {
     startAlert(peakG);
